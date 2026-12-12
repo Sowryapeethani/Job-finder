@@ -1,0 +1,27 @@
+{
+  "jobs": [
+    {
+      "id": 1001,
+      "title": "Software Engineering Intern",
+      "location": {"name": "New York, NY"},
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/1001",
+      "first_published": "2026-11-20T10:00:00-05:00",
+      "updated_at": "2026-12-01T09:00:00-05:00",
+      "content": "&lt;p&gt;Python &amp;amp; SQL&lt;/p&gt;"
+    },
+    {
+      "id": 1002,
+      "title": "Data Analyst",
+      "location": {"name": "Remote - US"},
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/1002",
+      "updated_at": "2026-12-02T09:00:00-05:00",
+      "content": "&lt;p&gt;2+ years of experience with SQL&lt;/p&gt;"
+    },
+    {
+      "id": 1003,
+      "title": "Senior Engineer",
+      "location": {"name": "Austin, TX"},
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/1003"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+# Job Scout settings. Edit this file, not the code.
+
+# Companies to watch. `source` is where their job board lives; `slug` is the company's name in
+# the board URL: https://boards.greenhouse.io/<slug>
+companies:
+  - {name: Stripe, source: greenhouse, slug: stripe}
+  - {name: Airbnb, source: greenhouse, slug: airbnb}
+  - {name: Databricks, source: greenhouse, slug: databricks}
+  - {name: Figma, source: greenhouse, slug: figma}
+  - {name: Cloudflare, source: greenhouse, slug: cloudflare}
+  - {name: Robinhood, source: greenhouse, slug: robinhood}
+  - {name: Duolingo, source: greenhouse, slug: duolingo}
+  - {name: Discord, source: greenhouse, slug: discord}
+  - {name: Coinbase, source: greenhouse, slug: coinbase}
+  - {name: Dropbox, source: greenhouse, slug: dropbox}
+
+# My preferences. Every one must be filled in. Write `any` to accept everything for that field.
+# A job that does not mention a field is never rejected because of it; a job that does mention
+# it must match (decision 0012).
+preferences:
+  # Allowed locations, e.g. [New York, London]  -- or any
+  locations:       # TODO(me): fill in, or write any
+  # Are fully remote jobs OK? true or false
+  remote_ok:       # TODO(me): true or false
+  # Minimum salary, e.g. {min_amount: 60000, currency: USD, period: year}  -- or any
+  min_salary:      # TODO(me): fill in, or write any
+  # Maximum years of experience a job may ask for, e.g. 2  -- or any
+  max_yoe:         # TODO(me): fill in, or write any
+  # Allowed job types: any of full_time, part_time, internship, contract  -- or any
+  job_types:       # TODO(me): fill in, or write any
+  # Companies to ignore (optional)
+  company_blocklist: []
+
+# How jobs are ranked and how many are shown.
+scoring:
+  w_keyword: 0.3
+  w_embedding: 0.7
+  min_score: 0.0
+  top_n: 10
+
+# Where my private profile lives (never committed) and where job history is stored.
+profile_path: data/private/profile.md
+db_path: data/state/jobs.db
+lock_path: data/state/run.lock
+expire_after_days: 7

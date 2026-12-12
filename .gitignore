@@ -1,0 +1,18 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and private data: never commit
+.env
+data/private/
+data/cache/
+
+# Run state that must not be committed
+data/state/run.lock
+
+# Scratch space used by the build workflow
+.superpowers/

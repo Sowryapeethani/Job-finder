@@ -1,0 +1,82 @@
+from scout.config import Preferences, SalaryPref
+from scout.filters import (
+    apply_filters,
+    check_blocklist,
+    check_job_type,
+    check_location,
+    check_salary,
+    check_yoe,
+    to_yearly,
+)
+from scout.models import JobType
+
+
+def strict(**over):
+    base = {"locations": ["Toronto"], "remote_ok": False, "max_yoe": 1,
+            "job_types": [JobType.INTERNSHIP], "min_salary": SalaryPref(min_amount=60000)}
+    return Preferences(**{**base, **over})
+
+
+def test_unknown_fields_pass_everything(make_job):
+    assert apply_filters(make_job(location=None), strict()) is None
+
+
+def test_any_accepts_everything(make_job):
+    prefs = Preferences(locations="any", remote_ok=True, max_yoe="any",
+                        job_types="any", min_salary="any")
+    job = make_job(location="Mars", yoe_min=30, job_type=JobType.CONTRACT,
+                   salary_max=1, salary_currency="USD", salary_period="year")
+    assert apply_filters(job, prefs) is None
+
+
+def test_to_yearly():
+    assert to_yearly(30, "hour") == 62400 and to_yearly(5000, "month") == 60000
+    assert to_yearly(70000, "year") == 70000
+
+
+def test_salary_hourly_annualised(make_job):
+    prefs = strict(min_salary=SalaryPref(min_amount=50000))
+    ok = make_job(salary_min=30, salary_max=30, salary_currency="USD", salary_period="hour")
+    low = make_job(salary_min=20, salary_max=20, salary_currency="USD", salary_period="hour")
+    assert check_salary(ok, prefs) is None and check_salary(low, prefs) == "salary below minimum"
+
+
+def test_salary_other_currency_not_evaluated(make_job):
+    prefs = strict(min_salary=SalaryPref(min_amount=999999, currency="USD"))
+    job = make_job(salary_max=10, salary_currency="EUR", salary_period="year")
+    assert check_salary(job, prefs) is None
+
+
+def test_yoe_uses_job_minimum(make_job):
+    prefs = strict(max_yoe=2)
+    assert check_yoe(make_job(yoe_min=2), prefs) is None
+    assert check_yoe(make_job(yoe_min=3), prefs) == "requires too many years of experience"
+
+
+def test_job_type_not_allowed(make_job):
+    prefs = strict(job_types=[JobType.INTERNSHIP, JobType.FULL_TIME])
+    assert check_job_type(make_job(job_type=JobType.PART_TIME), prefs) == "job type not wanted"
+    assert check_job_type(make_job(job_type=JobType.INTERNSHIP), prefs) is None
+
+
+def test_location_remote_and_substring(make_job):
+    prefs = strict(locations=["new york"], remote_ok=True)
+    assert check_location(make_job(location="New York, NY"), prefs) is None
+    assert check_location(make_job(location="Remote - US", remote=True), prefs) is None
+    assert check_location(make_job(location="Austin, TX"), prefs) == "location not wanted"
+
+
+def test_remote_not_ok(make_job):
+    prefs = strict(locations=["new york"], remote_ok=False)
+    assert check_location(make_job(location="Remote", remote=True), prefs) == "location not wanted"
+
+
+def test_blocklist(make_job):
+    job = make_job(company="Acme")
+    assert check_blocklist(job, strict(company_blocklist=["acme"])) == "company blocklisted"
+
+
+def test_apply_filters_returns_first_reason(make_job):
+    job = make_job(company="Acme", job_type=JobType.CONTRACT, yoe_min=9)
+    assert apply_filters(job, strict(company_blocklist=["Acme"])) == "company blocklisted"
+    assert apply_filters(job, strict()) == "job type not wanted"

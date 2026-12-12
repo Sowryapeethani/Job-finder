@@ -1,0 +1,83 @@
+from pathlib import Path
+
+import pytest
+
+from scout.config import ConfigError, PreferencesNotFilled, load_config
+
+ALL_ANY = ("preferences: {locations: any, remote_ok: true, min_salary: any, "
+           "max_yoe: any, job_types: any}\n")
+
+
+def test_load_config_minimal(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies:\n  - {name: Acme, source: greenhouse, slug: acme}\n" + ALL_ANY)
+    s = load_config(p)
+    assert s.companies[0].slug == "acme" and s.scoring.top_n == 10
+
+
+def test_any_means_no_restriction(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\n" + ALL_ANY)
+    prefs = load_config(p).preferences
+    assert prefs.job_types == "any" and prefs.max_yoe == "any"
+
+
+def test_unfilled_preferences_listed(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\npreferences: {locations: [], remote_ok: true, max_yoe: , job_types: any}\n")
+    with pytest.raises(PreferencesNotFilled) as e:
+        load_config(p)
+    assert e.value.fields == ["locations", "min_salary", "max_yoe"]
+    assert "write 'any'" in str(e.value)
+
+
+def test_false_and_zero_count_as_filled(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\npreferences: {locations: any, remote_ok: false, "
+                 "min_salary: any, max_yoe: 0, job_types: any}\n")
+    prefs = load_config(p).preferences
+    assert prefs.remote_ok is False and prefs.max_yoe == 0
+
+
+def test_load_config_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError, match="nope.yaml"):
+        load_config(tmp_path / "nope.yaml")
+
+
+def test_load_config_bad_job_type(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\npreferences: {locations: any, remote_ok: true, min_salary: any, "
+                 "max_yoe: any, job_types: [weekend]}\n")
+    with pytest.raises(ConfigError):
+        load_config(p)
+
+
+def test_repo_config_yaml_lists_unfilled_until_i_fill_it():
+    # the shipped config.yaml has blank preferences on purpose (decision 0015)
+    with pytest.raises(PreferencesNotFilled):
+        load_config(Path("config.yaml"))
+
+
+# ---- review fixes -------------------------------------------------------------------------
+
+def test_any_is_case_insensitive(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\npreferences: {locations: Any, remote_ok: true, min_salary: ANY, "
+                 "max_yoe: any, job_types: Any}\n")
+    prefs = load_config(p).preferences
+    assert prefs.locations == "any" and prefs.min_salary == "any" and prefs.job_types == "any"
+
+
+def test_bad_value_gives_config_error_naming_field(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\npreferences: {locations: any, remote_ok: true, min_salary: any, "
+                 "max_yoe: any, job_types: full_time}\n")
+    with pytest.raises(ConfigError, match="job_types"):
+        load_config(p)
+
+
+def test_yaml_syntax_error_gives_config_error(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: [\n")
+    with pytest.raises(ConfigError, match="not valid YAML"):
+        load_config(p)
