@@ -52,10 +52,12 @@ def test_load_config_bad_job_type(tmp_path):
         load_config(p)
 
 
-def test_repo_config_yaml_lists_unfilled_until_i_fill_it():
-    # the shipped config.yaml has blank preferences on purpose (decision 0015)
-    with pytest.raises(PreferencesNotFilled):
-        load_config(Path("config.yaml"))
+def test_repo_config_yaml_has_valid_company_list():
+    # Only the companies part: the preferences in config.yaml are my own and change.
+    import yaml
+
+    companies = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8"))["companies"]
+    assert companies and all({"name", "source", "slug"} <= set(c) for c in companies)
 
 
 # ---- review fixes -------------------------------------------------------------------------
@@ -81,3 +83,16 @@ def test_yaml_syntax_error_gives_config_error(tmp_path):
     p.write_text("companies: [\n")
     with pytest.raises(ConfigError, match="not valid YAML"):
         load_config(p)
+
+
+def test_countries_optional_and_case_insensitive(tmp_path):
+    base = "companies: []\npreferences: {locations: any, remote_ok: true, min_salary: any, max_yoe: any, job_types: any%s}\n"
+    p = tmp_path / "c.yaml"
+    p.write_text(base % "")
+    assert load_config(p).preferences.countries == "any"
+    p.write_text(base % ", countries: ANY")
+    assert load_config(p).preferences.countries == "any"
+    p.write_text(base % ", countries: [India, USA]")
+    assert load_config(p).preferences.countries == ["India", "USA"]
+    p.write_text(base % ", countries: ")
+    assert load_config(p).preferences.countries == "any"

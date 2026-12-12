@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 import requests
 import responses
 
@@ -66,8 +67,10 @@ def test_dry_run_leaves_db_untouched(tmp_path, settings_factory, sample_profile)
 def test_filtered_jobs_get_reason(tmp_path, settings_factory, sample_profile):
     run_pipeline(settings_factory(tmp_path, max_yoe=0), sample_profile, NOW)
     filtered = get_jobs(connect(tmp_path / "jobs.db"), JobStatus.FILTERED)
-    assert [j.title for j in filtered] == ["Data Analyst"]
-    assert filtered[0].filter_reason == "requires too many years of experience"
+    # "Data Analyst" says 2+ years in its description; "Senior Engineer" has no description,
+    # so its years (3) come from the word "Senior" in the title.
+    assert sorted(j.title for j in filtered) == ["Data Analyst", "Senior Engineer"]
+    assert {j.filter_reason for j in filtered} == {"requires too many years of experience"}
 
 
 def test_cli_unfilled_preferences_message(tmp_path, capsys):
@@ -95,3 +98,44 @@ def test_cli_bad_config_value_is_a_message_not_a_traceback(tmp_path, capsys):
     code = cli(["run", "--config", str(cfg), "--profile", str(write_profile(tmp_path))])
     out = capsys.readouterr().out
     assert code == 2 and "job_types" in out and "Traceback" not in out
+
+
+# ---- embeddings in the pipeline -----------------------------------------------------------
+
+from scout.db import reset_for_rescore
+from scout.profile import Profile, ProfileChunk
+
+PROFILE_WITH_CHUNKS = Profile(
+    chunks=[ProfileChunk("Projects", "python sql data analysis queries databases")],
+    skills=["Python", "SQL"])
+
+
+@responses.activate
+def test_pipeline_adds_embedding_and_hybrid_score(tmp_path, settings_factory, fake_embedder):
+    s = settings_factory(tmp_path)
+    run_pipeline(s, PROFILE_WITH_CHUNKS, NOW, embedder=fake_embedder)
+    jobs = get_jobs(connect(s.db_path), JobStatus.NEW)
+    assert jobs and all(j.embedding_score is not None for j in jobs)
+    expected = 0.3 * jobs[0].keyword_score + 0.7 * jobs[0].embedding_score
+    assert jobs[0].score == pytest.approx(expected)
+
+
+@responses.activate
+def test_embedding_added_later_to_keyword_only_jobs(tmp_path, settings_factory, fake_embedder):
+    s = settings_factory(tmp_path)
+    run_pipeline(s, PROFILE_WITH_CHUNKS, NOW)                                  # keyword only
+    assert all(j.embedding_score is None for j in get_jobs(connect(s.db_path), JobStatus.NEW))
+    run_pipeline(s, PROFILE_WITH_CHUNKS, NOW + timedelta(days=1), embedder=fake_embedder)
+    assert all(j.embedding_score is not None for j in get_jobs(connect(s.db_path), JobStatus.NEW))
+
+
+@responses.activate
+def test_rescore_applies_changed_preferences(tmp_path, settings_factory, fake_embedder):
+    run_pipeline(settings_factory(tmp_path), PROFILE_WITH_CHUNKS, NOW)
+    conn = connect(tmp_path / "jobs.db")
+    assert get_jobs(conn, JobStatus.FILTERED) == []
+    reset_for_rescore(conn)
+    conn.close()
+    run_pipeline(settings_factory(tmp_path, max_yoe=0), PROFILE_WITH_CHUNKS,
+                 NOW + timedelta(days=1))
+    assert len(get_jobs(connect(tmp_path / "jobs.db"), JobStatus.FILTERED)) == 2

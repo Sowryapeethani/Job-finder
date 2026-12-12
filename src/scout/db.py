@@ -149,6 +149,18 @@ def expire_stale(conn: sqlite3.Connection, now: datetime, days: int) -> int:
     return cursor.rowcount
 
 
+def reset_for_rescore(conn: sqlite3.Connection) -> int:
+    """Send every new/filtered job back to "unprocessed" so the next run filters and scores
+    them again (use after changing preferences or the profile). Sent/expired jobs are kept."""
+    cursor = conn.execute(
+        "UPDATE jobs SET status = ?, score = NULL, keyword_score = NULL, embedding_score = NULL, "
+        "filter_reason = NULL, matched_skills = '[]' WHERE status IN (?, ?)",
+        (JobStatus.NEW.value, JobStatus.NEW.value, JobStatus.FILTERED.value),
+    )
+    conn.commit()
+    return cursor.rowcount
+
+
 def record_run(conn: sqlite3.Connection, started_at: datetime, counts: dict[str, int],
                errors: list[str]) -> None:
     conn.execute(

@@ -73,3 +73,11 @@ def test_job_type_ambiguous_description_is_unknown(make_job):
     assert parse_job_type("A 12 month contract; full-time role") is None
     assert enrich(make_job(title="Engineer", description="Full-time; mentor interns")).job_type is None
     assert enrich(make_job(title="Data Intern", description="Full-time")).job_type is JobType.INTERNSHIP
+
+
+def test_enrich_years_from_title_only_when_description_silent(make_job):
+    senior = enrich(make_job(title="Senior Software Engineer", description="Build things."))
+    assert senior.yoe_min == 3
+    stated = enrich(make_job(title="Senior Software Engineer", description="1+ years of experience."))
+    assert stated.yoe_min == 1                       # the description's own number wins
+    assert enrich(make_job(title="Software Engineer", description="Build things.")).yoe_min is None

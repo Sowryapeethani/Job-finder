@@ -20,12 +20,14 @@ from scout.db import (
     expire_stale,
     get_jobs,
     record_run,
+    reset_for_rescore,
     update_job,
     upsert_jobs,
 )
+from scout.embeddings import Embedder, load_local_embedder
 from scout.extract import enrich
 from scout.filters import apply_filters
-from scout.matching import keyword_score
+from scout.matching import ProfileIndex, hybrid_score, job_text, keyword_score
 from scout.models import Job, JobStatus
 from scout.profile import Profile, ProfileError, load_profile
 from scout.sources.base import SourceError, make_session
@@ -46,7 +48,8 @@ class RunStats(NamedTuple):
 
 def run_pipeline(settings: Settings, profile: Profile, now: datetime,
                  session: requests.Session | None = None, dry_run: bool = False,
-                 conn: sqlite3.Connection | None = None) -> RunStats:
+                 conn: sqlite3.Connection | None = None,
+                 embedder: Embedder | None = None) -> RunStats:
     """Run every stage once. `conn` lets the caller keep an in-memory DB (dry run) to read from."""
     owns_conn = conn is None
     if conn is None:
@@ -69,22 +72,32 @@ def run_pipeline(settings: Settings, profile: Profile, now: datetime,
         fetched += len(jobs)
         new += len(upsert_jobs(conn, jobs, now).new_ids)
 
-    # 2. process every job that is new and not yet scored (also picks up work left by a crash)
+    # 2. filter + score every job that still needs it: new jobs, jobs left by a crash, and (when
+    #    a model is available) jobs that so far only have a keyword score
     filtered = scored = 0
+    candidates: list[Job] = []
     for job in get_jobs(conn, JobStatus.NEW):
-        if job.score is not None:
+        if job.score is not None and not (embedder and job.embedding_score is None):
             continue
         job = enrich(job)
         reason = apply_filters(job, settings.preferences)
         if reason:
-            job = job.model_copy(update={"status": JobStatus.FILTERED, "filter_reason": reason})
+            update_job(conn, job.model_copy(update={"status": JobStatus.FILTERED,
+                                                    "filter_reason": reason}))
             filtered += 1
         else:
-            kw, matched = keyword_score(job.description, profile.skills)
-            job = job.model_copy(update={"keyword_score": kw, "matched_skills": matched,
-                                         "score": kw})  # Plan 2 mixes in the embedding score
-            scored += 1
-        update_job(conn, job)
+            candidates.append(job)
+
+    index = ProfileIndex.build(profile, embedder) if embedder and candidates else None
+    vectors = embedder.embed([job_text(j) for j in candidates]) if index else []
+    for i, job in enumerate(candidates):
+        kw, matched = keyword_score(job.description, profile.skills)
+        emb = index.score(vectors[i]) if index else None
+        s_cfg = settings.scoring
+        update_job(conn, job.model_copy(update={
+            "keyword_score": kw, "matched_skills": matched, "embedding_score": emb,
+            "score": hybrid_score(kw, emb, s_cfg.w_keyword, s_cfg.w_embedding)}))
+        scored += 1
 
     # 3. housekeeping
     expire_stale(conn, now, settings.expire_after_days)
@@ -128,6 +141,10 @@ def cli(argv: list[str] | None = None) -> int:
     run.add_argument("--config", type=Path, default=Path("config.yaml"))
     run.add_argument("--profile", type=Path, help="profile file (overrides config)")
     run.add_argument("--dry-run", action="store_true", help="don't touch the real database")
+    run.add_argument("--rescore", action="store_true",
+                     help="filter and score all stored jobs again (after changing preferences/profile)")
+    run.add_argument("--no-embeddings", action="store_true",
+                     help="keyword score only (skips the meaning-based model)")
     run.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
 
@@ -143,14 +160,20 @@ def cli(argv: list[str] | None = None) -> int:
         return 2
 
     now = datetime.now(UTC)
+    embedder = None if args.no_embeddings else load_local_embedder()
+    if embedder is None and not args.no_embeddings:
+        print("! meaning-based matching is off: install it with  pip install -e \".[ml]\"  "
+              "(using keyword score only)")
     conn = connect(Path(":memory:") if args.dry_run else settings.db_path)
+    if args.rescore and not args.dry_run:
+        print(f"Rescoring {reset_for_rescore(conn)} stored jobs")
     try:
         if args.dry_run:
-            stats = run_pipeline(settings, profile, now, dry_run=True, conn=conn)
+            stats = run_pipeline(settings, profile, now, dry_run=True, conn=conn, embedder=embedder)
         else:
             try:
                 with runlock.held(settings.lock_path, now):
-                    stats = run_pipeline(settings, profile, now, conn=conn)
+                    stats = run_pipeline(settings, profile, now, conn=conn, embedder=embedder)
             except runlock.RunInProgress as exc:
                 print(exc)
                 return 3

@@ -2,6 +2,7 @@ from scout.config import Preferences, SalaryPref
 from scout.filters import (
     apply_filters,
     check_blocklist,
+    check_country,
     check_job_type,
     check_location,
     check_salary,
@@ -80,3 +81,29 @@ def test_apply_filters_returns_first_reason(make_job):
     job = make_job(company="Acme", job_type=JobType.CONTRACT, yoe_min=9)
     assert apply_filters(job, strict(company_blocklist=["Acme"])) == "company blocklisted"
     assert apply_filters(job, strict()) == "job type not wanted"
+
+
+# ---- country filter ---------------------------------------------------------------------
+
+def test_country_applies_to_remote_jobs(make_job):
+    prefs = strict(countries=["India"], remote_ok=True, locations="any")
+    assert check_country(make_job(location="Remote - Japan", remote=True), prefs) == "country not wanted"
+    assert check_country(make_job(location="Bangalore, India"), prefs) is None
+    assert check_country(make_job(location="Remote - California", remote=True), prefs) == "country not wanted"
+
+
+def test_country_unknown_or_any_is_not_judged(make_job):
+    assert check_country(make_job(location="Remote"), strict(countries=["India"])) is None
+    assert check_country(make_job(location=None), strict(countries=["India"])) is None
+    assert check_country(make_job(location="Tokyo"), strict(countries="any")) is None
+
+
+def test_country_accepts_alias_names(make_job):
+    prefs = strict(countries=["USA"])
+    assert check_country(make_job(location="Remote - US"), prefs) is None
+    assert check_country(make_job(location="London"), prefs) == "country not wanted"
+
+
+def test_country_matches_when_any_listed_country_is_wanted(make_job):
+    prefs = strict(countries=["India"])
+    assert check_country(make_job(location="Toronto; Bangalore"), prefs) is None

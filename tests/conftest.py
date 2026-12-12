@@ -87,3 +87,27 @@ def write_profile(tmp_path) -> Path:
     path = tmp_path / "profile.md"
     path.write_text("## Skills\n- Python\n- SQL\n", encoding="utf-8")
     return path
+
+
+class FakeEmbedder:
+    """A tiny stand-in for the real model: hashes words into a 64-number vector.
+    Texts that share words get similar vectors, which is enough to test the maths."""
+
+    def embed(self, texts):
+        import hashlib
+        import math
+        import re
+
+        vectors = []
+        for text in texts:
+            vec = [0.0] * 64
+            for word in re.findall(r"[a-z]+", text.lower()):
+                vec[int(hashlib.md5(word.encode()).hexdigest(), 16) % 64] += 1.0
+            norm = math.sqrt(sum(x * x for x in vec)) or 1.0
+            vectors.append([x / norm for x in vec])
+        return vectors
+
+
+@pytest.fixture
+def fake_embedder():
+    return FakeEmbedder()

@@ -6,6 +6,7 @@ preference rejects the job. Each `check_*` returns None if the job passes, or a 
 """
 
 from scout.config import ANY, Preferences
+from scout.countries import canonical_country, detect_countries
 from scout.models import Job, SalaryPeriod
 
 _YEARLY_FACTOR = {"hour": 2080, "month": 12, "year": 1}  # 2080 = 40 h/week x 52 weeks
@@ -37,6 +38,17 @@ def check_location(job: Job, prefs: Preferences) -> str | None:
     return "location not wanted"
 
 
+def check_country(job: Job, prefs: Preferences) -> str | None:
+    """Applies to remote jobs too. A location with no recognisable country is not judged."""
+    if prefs.countries == ANY or not job.location:
+        return None
+    found = detect_countries(job.location)
+    if not found:
+        return None
+    wanted = {canonical_country(name) for name in prefs.countries}
+    return None if found & wanted else "country not wanted"
+
+
 def check_yoe(job: Job, prefs: Preferences) -> str | None:
     if prefs.max_yoe == ANY or job.yoe_min is None:
         return None
@@ -56,7 +68,8 @@ def check_salary(job: Job, prefs: Preferences) -> str | None:
 
 def apply_filters(job: Job, prefs: Preferences) -> str | None:
     """First failing reason, or None if the job passes every preference."""
-    for check in (check_blocklist, check_job_type, check_location, check_yoe, check_salary):
+    for check in (check_blocklist, check_job_type, check_location, check_country,
+                  check_yoe, check_salary):
         reason = check(job, prefs)
         if reason:
             return reason

@@ -13,13 +13,19 @@ dependencies = [
     "pyyaml",
     "beautifulsoup4",
     "python-dotenv",
+    "pycountry",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest", "responses", "ruff"]
+# Meaning-based matching (PyTorch + a ~130 MB model). Not needed for tests or CI.
+ml = ["sentence-transformers"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+scout = ["data/*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

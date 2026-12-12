@@ -54,6 +54,8 @@ class Preferences(BaseModel):
     min_salary: SalaryPref | Literal["any"]
     max_yoe: int | Literal["any"]
     job_types: list[JobType] | Literal["any"]
+    # Optional: countries a job must be in, even for remote jobs ("Remote - Japan" is Japan).
+    countries: list[str] | Literal["any"] = "any"
     company_blocklist: list[str] = []
 
 
@@ -92,6 +94,9 @@ def load_config(path: Path) -> Settings:
     for name in REQUIRED_PREFERENCES:  # accept Any / ANY / any
         if isinstance(prefs.get(name), str) and prefs[name].strip().casefold() == ANY:
             prefs[name] = ANY
+    # `countries` is optional: blank or "any" (any letter case) both mean no country limit.
+    if _is_blank(prefs.get("countries")) or str(prefs.get("countries")).strip().casefold() == ANY:
+        prefs["countries"] = ANY
     unfilled = [name for name in REQUIRED_PREFERENCES if _is_blank(prefs.get(name))]
     if unfilled:
         raise PreferencesNotFilled(unfilled)
