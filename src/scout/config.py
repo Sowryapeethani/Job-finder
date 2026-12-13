@@ -112,6 +112,9 @@ class Settings(BaseModel):
     db_path: Path = Path("data/state/jobs.db")
     lock_path: Path = Path("data/state/run.lock")
     expire_after_days: int = 7
+    report_dir: Path = Path("data/state")   # latest.md and the dated copies go here
+    gemini_model: str = "gemini-flash-latest"
+    notes_count: int = 5                     # how many top jobs get a "why it fits" note
 
 
 def _is_blank(value) -> bool:

@@ -5,6 +5,7 @@ fetch -> store (dedupe) -> enrich -> filter -> score -> expire old -> print top 
 
 import argparse
 import logging
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +15,7 @@ import requests
 from dotenv import load_dotenv
 
 from scout import eval as scout_eval
-from scout import runlock
+from scout import runlock, schedule
 from scout.config import ConfigError, Preferences, PreferencesNotFilled, Settings, load_config
 from scout.db import (
     connect,
@@ -31,7 +32,9 @@ from scout.extract import enrich
 from scout.filters import apply_filters, check_posted
 from scout.matching import ProfileIndex, hybrid_score, job_text, keyword_score
 from scout.models import Job, JobStatus
+from scout.notes import make_notes
 from scout.profile import Profile, ProfileError, load_profile
+from scout.report import write_report
 from scout.sources.base import SourceError, make_session
 from scout.sources.greenhouse import fetch_greenhouse
 
@@ -194,6 +197,19 @@ def _eval_command(args) -> int:
         return 2
 
 
+def _write_daily_report(jobs: list[Job], settings: Settings, profile: Profile,
+                        embedder: Embedder | None, report_dir: Path | None, now: datetime) -> None:
+    """latest.md + a dated copy: all jobs, with a "why it fits" note on the best few.
+    Notes need the embedding model (to find the closest profile section); without it, none."""
+    notes = {}
+    if embedder is not None and jobs:
+        api_key = os.environ.get("GEMINI_API_KEY") or None
+        notes = make_notes(jobs[:settings.notes_count], profile, embedder, api_key,
+                           settings.gemini_model, make_session())
+    path = write_report(jobs, notes, now, report_dir or settings.report_dir)
+    print(f"\nList saved to {path.parent / 'latest.md'} (and {path.name})")
+
+
 def cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scout", description="Job Scout")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -219,9 +235,14 @@ def cli(argv: list[str] | None = None) -> int:
                      help="filter and score all stored jobs again (after changing preferences/profile)")
     run.add_argument("--top", type=lambda v: v if v == "all" else int(v),
                      help="how many jobs to list: a number or all (default: from config)")
+    run.add_argument("--report-dir", type=Path,
+                     help="where latest.md and the dated list are written (default: from config)")
     run.add_argument("--no-embeddings", action="store_true",
                      help="keyword score only (skips the meaning-based model)")
     run.add_argument("-v", "--verbose", action="store_true")
+    sched = sub.add_parser("schedule", help="run `scout run` every day (Windows Task Scheduler)")
+    sched.add_argument("--time", default="08:00", help="24-hour local time, default 08:00")
+    sched.add_argument("--remove", action="store_true", help="delete the daily task")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.DEBUG if getattr(args, "verbose", False) else logging.INFO,
@@ -229,6 +250,12 @@ def cli(argv: list[str] | None = None) -> int:
     load_dotenv()
     if args.command == "eval":
         return _eval_command(args)
+    if args.command == "schedule":
+        try:
+            return schedule.remove() if args.remove else schedule.install(args.time)
+        except ValueError as exc:
+            print(exc)
+            return 2
 
     try:
         settings, profile = _load_settings_and_profile(args)
@@ -262,7 +289,10 @@ def cli(argv: list[str] | None = None) -> int:
             print("No jobs loaded: check your internet connection")
             return 1
         limit = settings.scoring.top_n if args.top is None else args.top
-        _print_jobs(top_jobs(conn, limit, settings.scoring.min_score, settings.preferences, now), now)
+        jobs = top_jobs(conn, limit, settings.scoring.min_score, settings.preferences, now)
+        _print_jobs(jobs, now)
+        if not args.dry_run:
+            _write_daily_report(jobs, settings, profile, embedder, args.report_dir, now)
         return 0
     finally:
         conn.close()

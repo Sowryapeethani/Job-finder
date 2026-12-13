@@ -16,3 +16,7 @@ data/state/run.lock
 
 # Scratch space used by the build workflow
 .superpowers/
+
+# Daily list files (local only)
+data/state/latest.md
+data/state/jobs-*.md

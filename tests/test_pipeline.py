@@ -178,3 +178,34 @@ def test_top_jobs_lists_all_by_score_and_drops_old_postings(tmp_path, make_job):
     assert [j.id for j in shown] == ["j1", "j3", "j0"]          # by score; the 20-day-old one is gone
     assert [j.id for j in top_jobs(conn, 2, 0.0, prefs, NOW)] == ["j1", "j3"]
     assert len(top_jobs(conn, "all", 0.0)) == 4                   # no preferences: nothing dropped
+
+
+# ---- daily report and scheduling --------------------------------------------------------------
+
+@responses.activate
+def test_run_writes_report_with_local_notes_when_no_key(tmp_path, monkeypatch, fixture_json,
+                                                        fake_embedder):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("scout.main.load_dotenv", lambda: None)
+    responses.get("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
+                  json=fixture_json)
+    monkeypatch.setattr("scout.main.load_local_embedder", lambda: fake_embedder)
+    code = cli(["run", "--config", str(write_config(tmp_path)),
+                "--profile", str(write_profile(tmp_path)),
+                "--report-dir", str(tmp_path / "out")])
+    assert code == 0
+    text = (tmp_path / "out" / "latest.md").read_text(encoding="utf-8")
+    assert "# Job Scout" in text and "Why it fits" in text and "(local)" in text
+
+
+def test_schedule_command_line(tmp_path):
+    from scout.schedule import build_schtasks_args, parse_time
+
+    assert parse_time("8:00") == "08:00" and parse_time("08:05") == "08:05"
+    with pytest.raises(ValueError, match="HH:MM"):
+        parse_time("25:00")
+    args = build_schtasks_args("08:00", "C:/py/python.exe", "C:/proj")
+    assert args[:2] == ["schtasks", "/Create"] and "/SC" in args and "DAILY" in args
+    assert "08:00" in args and "/F" in args
+    assert "C:/py/python.exe" in args[args.index("/TR") + 1]
+    assert "-m scout run" in args[args.index("/TR") + 1]

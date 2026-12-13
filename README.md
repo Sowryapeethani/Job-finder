@@ -77,3 +77,19 @@ Label a sample of jobs by hand, then compare keyword, meaning-based and hybrid s
 
 The sample mixes the top jobs by each method with a few random ones, so the labels also cover jobs
 no method likes. Labels and the saved sample stay in `data\private\eval` (not committed).
+
+## Daily list and "why it fits" notes
+
+Every run writes `data\state\latest.md` (plus a dated copy): all jobs that pass your filters, best
+match first, and a short "why it fits" note on the top 5 (`notes_count`). Put `GEMINI_API_KEY=...` in
+`.env` to have Gemini write the notes (only the job and the two closest profile sections are sent);
+without a key, or if Gemini fails, a local note is used.
+
+Run it every day with Windows Task Scheduler:
+
+```powershell
+.venv\Scripts\python -m scout schedule --time 08:00   # create the daily task
+.venv\Scripts\python -m scout schedule --remove       # delete it
+```
+
+Optional `config.yaml` keys: `report_dir` (default `data/state`), `gemini_model`, `notes_count`.
