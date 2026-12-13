@@ -37,11 +37,12 @@ from scout.profile import Profile, ProfileError, load_profile
 from scout.report import write_report
 from scout.sources.base import SourceError, make_session
 from scout.sources.greenhouse import fetch_greenhouse
+from scout.sources.simplify import fetch_simplify
 from scout.workcopy import working_copy
 
 log = logging.getLogger(__name__)
 
-FETCHERS = {"greenhouse": fetch_greenhouse}  # Lever and Remotive are added in Plan 4
+FETCHERS = {"greenhouse": fetch_greenhouse, "simplify": fetch_simplify}  # Lever etc. come later
 
 
 class RunStats(NamedTuple):

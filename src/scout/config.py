@@ -62,7 +62,7 @@ class PreferencesNotFilled(Exception):
 
 class Company(BaseModel):
     name: str
-    source: Literal["greenhouse", "lever"]
+    source: Literal["greenhouse", "lever", "simplify"]
     slug: str  # the company's name in the job-board URL
 
 

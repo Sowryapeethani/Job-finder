@@ -1,0 +1,15 @@
+[
+ {"id": "a1", "source": "Simplify", "category": "AI/ML/Data", "company_name": "Acme", "title": "ML Intern",
+  "active": true, "is_visible": true, "terms": ["Summer 2027"], "date_posted": 1765000000,
+  "date_updated": 1765000100, "url": "https://acme.example/jobs/1",
+  "locations": ["Bangalore, India", "Remote"], "degrees": ["Bachelor's"]},
+ {"id": "a2", "category": "Software", "company_name": "Beta", "title": "SWE Intern", "active": false,
+  "is_visible": true, "url": "https://beta.example/2", "locations": ["NYC"], "date_posted": 1765000000},
+ {"id": "a3", "category": "Software", "company_name": "Gamma", "title": "Hidden", "active": true,
+  "is_visible": false, "url": "https://gamma.example/3", "locations": ["SF"], "date_posted": 1765000000},
+ {"id": "a4", "company_name": "Delta", "title": "No link", "active": true, "is_visible": true,
+  "locations": []},
+ {"id": "a5", "category": "Software", "company_name": "Epsilon", "title": "Many places", "active": true,
+  "is_visible": true, "url": "https://eps.example/5", "date_posted": null,
+  "locations": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12"]}
+]

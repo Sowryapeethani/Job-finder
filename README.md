@@ -37,7 +37,7 @@ because of it (unless you list that field under `strict`); a job that does state
 
 ### `companies` (required)
 Job boards to read. Each entry: `{name: <display name>, source: greenhouse, slug: <board slug>}`.
-The slug is in the board URL, e.g. `https://boards.greenhouse.io/<slug>`. Only `greenhouse` works so far.
+The slug is in the board URL, e.g. `https://boards.greenhouse.io/<slug>`. `source` can be `greenhouse` (slug = company board) or `simplify` (one entry = a whole list from SimplifyJobs on GitHub; slug = repo name, e.g. `Summer2027-Internships` or `New-Grad-Positions`; mostly US jobs, no descriptions).
 
 ### `preferences`
 | Setting | Required | Allowed values | Example |
