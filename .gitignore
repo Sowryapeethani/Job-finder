@@ -20,3 +20,4 @@ data/state/run.lock
 # Daily list files (local only)
 data/state/latest.md
 data/state/jobs-*.md
+data/state/last-run.log

@@ -20,6 +20,7 @@ from scout.profile import Profile
 log = logging.getLogger(__name__)
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_JOB_CHARS = 3000
+GEMINI_TIMEOUT = 90  # seconds; the model "thinks" first, and 30s was too short (ReadTimeout)
 
 
 class Note(NamedTuple):
@@ -56,7 +57,7 @@ def gemini_note(job: Job, profile: Profile, embedder: Embedder, api_key: str, mo
             GEMINI_URL.format(model=model),
             headers={"x-goog-api-key": api_key},  # in a header so it never lands in a URL or log
             json={"contents": [{"parts": [{"text": prompt}]}]},
-            timeout=30,
+            timeout=GEMINI_TIMEOUT,
         )
         response.raise_for_status()
         text = response.json()["candidates"][0]["content"]["parts"][0]["text"].strip()

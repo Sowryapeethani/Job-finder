@@ -208,4 +208,4 @@ def test_schedule_command_line(tmp_path):
     assert args[:2] == ["schtasks", "/Create"] and "/SC" in args and "DAILY" in args
     assert "08:00" in args and "/F" in args
     assert "C:/py/python.exe" in args[args.index("/TR") + 1]
-    assert "-m scout run" in args[args.index("/TR") + 1]
+    assert "-m scout run" in args[args.index("/TR") + 1] and "last-run.log" in args[args.index("/TR") + 1]

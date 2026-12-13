@@ -26,7 +26,8 @@ def parse_time(text: str) -> str:
 def build_schtasks_args(time: str, python: str, project: str) -> list[str]:
     """The schtasks command. It starts the run inside the project folder so relative paths
     in config.yaml work. /F replaces an existing task of the same name."""
-    command = f'cmd /c "cd /d "{project}" && "{python}" -m scout run"'
+    log = "data\\state\\last-run.log"  # the run's output, to see what happened when no one watched
+    command = f'cmd /c "cd /d "{project}" && "{python}" -m scout run > {log} 2>&1"'
     return ["schtasks", "/Create", "/TN", TASK_NAME, "/SC", "DAILY", "/ST", time,
             "/TR", command, "/F"]
 
