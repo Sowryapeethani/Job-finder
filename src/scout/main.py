@@ -13,11 +13,13 @@ from typing import NamedTuple
 import requests
 from dotenv import load_dotenv
 
+from scout import eval as scout_eval
 from scout import runlock
 from scout.config import ConfigError, PreferencesNotFilled, Settings, load_config
 from scout.db import (
     connect,
     expire_stale,
+    get_all_jobs,
     get_jobs,
     record_run,
     reset_for_rescore,
@@ -135,9 +137,67 @@ def _print_jobs(jobs: list[Job]) -> None:
         print(f"    {job.apply_url}")
 
 
+def _load_settings_and_profile(args) -> tuple[Settings, Profile]:
+    settings = load_config(args.config)
+    return settings, load_profile(args.profile or settings.profile_path)
+
+
+def _eval_command(args) -> int:
+    """`scout eval sample` writes jobs to label; `scout eval run` measures the scoring."""
+    directory = Path(args.dir)
+    try:
+        settings, profile = _load_settings_and_profile(args)
+        if args.eval_command == "run":
+            labels = scout_eval.load_labels(directory)
+            scout_eval.check_labels(labels)
+        embedder = None if args.no_embeddings else load_local_embedder()
+        if embedder is None:
+            print("The eval needs meaning-based matching: install it with  pip install -e \".[ml]\"")
+            return 2
+        if args.eval_command == "sample":
+            conn = connect(settings.db_path)
+            prefs = settings.preferences.model_copy(update={"strict": []})  # judge by the usual filters
+            eligible = [j for j in get_all_jobs(conn) if apply_filters(j, prefs) is None]
+            conn.close()
+            if not eligible:
+                print("No stored jobs pass your filters yet. Run `scout run` first.")
+                return 2
+            pool = scout_eval.sample_pool(eligible, profile, embedder, args.each, args.random, args.seed)
+            scout_eval.write_label_files(pool, directory)
+            print(f"{len(pool)} jobs written to {directory / 'labels.csv'} "
+                  f"(from {len(eligible)} that pass your filters).\n"
+                  "Open it, and in the `relevant` column put 1 for jobs you would apply to, 0 for "
+                  "the rest.\nThen run:  python -m scout eval run")
+            return 0
+        report = scout_eval.evaluate(scout_eval.load_snapshot(directory), labels, profile, embedder,
+                                     k=args.k, current_weight=settings.scoring.w_embedding)
+        text = scout_eval.format_report(report)
+        (directory / "results.md").write_text(text + "\n", encoding="utf-8")
+        print(text)
+        return 0
+    except (FileNotFoundError, ConfigError, PreferencesNotFilled, ProfileError,
+            scout_eval.EvalError) as exc:
+        print(exc)
+        return 2
+
+
 def cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scout", description="Job Scout")
     sub = parser.add_subparsers(dest="command", required=True)
+    ev = sub.add_parser("eval", help="measure how well the scoring ranks jobs I labelled")
+    ev_sub = ev.add_subparsers(dest="eval_command", required=True)
+    for name, text in (("sample", "pick jobs to label"), ("run", "report precision@k")):
+        e = ev_sub.add_parser(name, help=text)
+        e.add_argument("--config", type=Path, default=Path("config.yaml"))
+        e.add_argument("--profile", type=Path)
+        e.add_argument("--dir", type=Path, default=Path("data/private/eval"))
+        e.add_argument("--no-embeddings", action="store_true")
+        if name == "sample":
+            e.add_argument("--each", type=int, default=20, help="top jobs per method")
+            e.add_argument("--random", type=int, default=10, help="extra random jobs")
+            e.add_argument("--seed", type=int, default=0)
+        else:
+            e.add_argument("-k", type=int, default=10)
     run = sub.add_parser("run", help="fetch, filter, score and show the top jobs")
     run.add_argument("--config", type=Path, default=Path("config.yaml"))
     run.add_argument("--profile", type=Path, help="profile file (overrides config)")
@@ -149,13 +209,14 @@ def cli(argv: list[str] | None = None) -> int:
     run.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+    logging.basicConfig(level=logging.DEBUG if getattr(args, "verbose", False) else logging.INFO,
                         format="%(levelname)s %(name)s: %(message)s")
     load_dotenv()
+    if args.command == "eval":
+        return _eval_command(args)
 
     try:
-        settings = load_config(args.config)
-        profile = load_profile(args.profile or settings.profile_path)
+        settings, profile = _load_settings_and_profile(args)
     except (FileNotFoundError, ConfigError, PreferencesNotFilled, ProfileError) as exc:
         print(exc)
         return 2

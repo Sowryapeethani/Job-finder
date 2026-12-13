@@ -140,6 +140,10 @@ def get_jobs(conn: sqlite3.Connection, status: JobStatus) -> list[Job]:
     return [_from_row(r) for r in rows]
 
 
+def get_all_jobs(conn: sqlite3.Connection) -> list[Job]:
+    return [_from_row(r) for r in conn.execute("SELECT * FROM jobs ORDER BY id").fetchall()]
+
+
 def update_job(conn: sqlite3.Connection, job: Job) -> None:
     """Save every changeable field of an existing job (status, scores, extracted fields...)."""
     row = _to_row(job)

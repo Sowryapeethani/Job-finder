@@ -63,3 +63,16 @@ The slug is in the board URL, e.g. `https://boards.greenhouse.io/<slug>`. Only `
 ### Your profile (`data/private/profile.md`)
 Markdown with `## Summary`, `## Skills` (one skill per bullet, required), `## Projects`, `## Experience`,
 `## Education`. See `data/profile.sample.md`. This file is never committed.
+
+## Measuring match quality (eval)
+
+Label a sample of jobs by hand, then compare keyword, meaning-based and hybrid scoring:
+
+```powershell
+.venv\Scripts\python -m scout eval sample   # writes data\private\eval\labels.csv
+# open labels.csv: put 1 in the `relevant` column for jobs you would apply to, 0 for the rest
+.venv\Scripts\python -m scout eval run      # precision@10 per method + the best keyword/meaning mix
+```
+
+The sample mixes the top jobs by each method with a few random ones, so the labels also cover jobs
+no method likes. Labels and the saved sample stay in `data\private\eval` (not committed).

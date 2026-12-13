@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -49,12 +50,18 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def _read_lock(path: Path) -> tuple[int, datetime] | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return int(data["pid"]), datetime.fromisoformat(data["started"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+def _read_lock(path: Path, retries: int = 10) -> tuple[int, datetime] | None:
+    """The (pid, start time) in the lock file, or None if it is unreadable. A lock that was
+    created a moment ago may still be empty (its owner is mid-write), so retry briefly before
+    deciding it is broken."""
+    for attempt in range(retries):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return int(data["pid"]), datetime.fromisoformat(data["started"])
+        except (OSError, ValueError, KeyError, TypeError):
+            if attempt < retries - 1:
+                time.sleep(0.05)
+    return None
 
 
 def _create_exclusive(path: Path, now: datetime) -> None:

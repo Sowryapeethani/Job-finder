@@ -137,3 +137,25 @@ def test_rescore_applies_changed_preferences(tmp_path, settings_factory, fake_em
     run_pipeline(settings_factory(tmp_path, max_yoe=0), PROFILE_WITH_CHUNKS,
                  NOW + timedelta(days=1))
     assert len(get_jobs(connect(tmp_path / "jobs.db"), JobStatus.FILTERED)) == 1
+
+
+# ---- eval command line ----------------------------------------------------------------------
+
+@responses.activate
+def test_cli_eval_without_labels_explains_what_to_do(tmp_path, capsys, monkeypatch):
+    from scout import eval as scout_eval
+
+    d = tmp_path / "ev"
+    d.mkdir()
+    (d / "jobs.jsonl").write_text("")
+    code = cli(["eval", "run", "--config", str(write_config(tmp_path)),
+                "--profile", str(write_profile(tmp_path)), "--dir", str(d), "--no-embeddings"])
+    assert code == 2 and "No labels yet" in capsys.readouterr().out
+    assert scout_eval  # imported to make sure the module loads
+
+
+def test_cli_eval_sample_needs_embeddings(tmp_path, capsys):
+    code = cli(["eval", "sample", "--config", str(write_config(tmp_path)),
+                "--profile", str(write_profile(tmp_path)), "--dir", str(tmp_path / "ev"),
+                "--no-embeddings"])
+    assert code == 2 and "meaning-based" in capsys.readouterr().out
