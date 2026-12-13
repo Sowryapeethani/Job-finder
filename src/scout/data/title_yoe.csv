@@ -9,19 +9,24 @@
 #  [6] Umbrex: Booz Allen titles             https://umbrex.com/resources/guide-to-consulting-firm-titles/booz-allen-hamilton/
 # Rules: matched case-insensitively; an intern/trainee word always means entry; otherwise the
 # HIGHEST matching class wins (entry < mid < specialist). Titles that match nothing (for example
-# "Member of Technical Staff") stay unknown and are left for me to judge. Rows marked "estimate"
+# a plain "Member of Technical Staff" with no number) stay unknown and are left for me to judge.
+# SDE/SDET/SWE/MTS followed by a number follow the usual SDE ladder (my ruling, decision 0028):
+# 1 = entry, 2 = mid, 3 and up = specialist. Rows marked "estimate"
 # had no clear statement in the sources. Columns: pattern (regex), level, basis
 pattern,level,basis
 "\b(graduate|new grad|entry[- ]level|junior|jr|fresher)\b",entry,"[1][3] junior"
 "\b(engineer|developer|analyst|scientist|designer)\s+(I|1)\b",entry,"[3][5] level I"
 "\b(engineer|developer|analyst|scientist|designer)\s+(II|2)\b",mid,"[3][5] level II"
+"\b(sde|sdet|swe|mts|member of technical staff)\s*[-:]?\s*(I|1)(?![\w/])",entry,"ruling: SDE 1"
+"\b(sde|sdet|swe|mts|member of technical staff)\s*[-:]?\s*(II|2)(?![\w/])",mid,"ruling: SDE 2"
+"\b(sde|sdet|swe|mts|member of technical staff)\s*[-:]?\s*(III|IV|V|VI|[3-9])(?![\w/])",specialist,"ruling: SDE 3+"
 "\b(mid[- ]level|intermediate)\b",mid,"[3][5] mid"
 "\b(engineering |product |program |project |technical |data )?manager\b",mid,"estimate"
 "\b(engineer|developer|analyst|scientist|designer)\s+(III|3|IV|4)\b",specialist,"[1][3] level III = senior"
 "\b(senior|sr)\b",specialist,"[1][3][5] senior"
 "\b(tech(nical)? lead|team lead|engineering lead|lead (engineer|developer|scientist|analyst|designer|architect|consultant))\b",specialist,"[5] lead"
 "\barchitect\b",specialist,"estimate"
-"(?<!technical )\bstaff\b(?=.*\b(engineer|scientist|developer|architect|researcher|designer|swe)\b)",specialist,"[4] staff"
+"(?<!technical )\bstaff\b(?=.*\b(engineer|scientist|developer|architect|researcher|designer|swe|specialist|manager|consultant|technologist|programmer)\b)",specialist,"[4] staff"
 "\bprincipal\b",specialist,"[4] principal"
 "\bhead of\b",specialist,"estimate"
 "\bdirector\b",specialist,"[1] director"
