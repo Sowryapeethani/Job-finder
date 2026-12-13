@@ -72,10 +72,31 @@ def check_salary(job: Job, prefs: Preferences) -> str | None:
     return "salary below minimum" if job_top < my_min else None
 
 
+def _unknown_fields(job: Job) -> dict[str, bool]:
+    """For each strict-able field: is the value missing from this job?"""
+    return {
+        "job_type": job.job_type is None,
+        "level": job.level is None,
+        "country": not (job.location and detect_countries(job.location)),
+        "location": not job.location,
+        "salary": job.salary_max is None,
+        "yoe": job.yoe_min is None,
+    }
+
+
+def check_strict(job: Job, prefs: Preferences) -> str | None:
+    """Opt-in (`strict` in config): a field I listed there must be stated by the job."""
+    unknown = _unknown_fields(job)
+    for field in prefs.strict:
+        if unknown[field]:
+            return f"{field.replace('_', ' ')} not stated"
+    return None
+
+
 def apply_filters(job: Job, prefs: Preferences) -> str | None:
     """First failing reason, or None if the job passes every preference."""
     for check in (check_blocklist, check_job_type, check_level, check_location, check_country,
-                  check_yoe, check_salary):
+                  check_yoe, check_salary, check_strict):
         reason = check(job, prefs)
         if reason:
             return reason

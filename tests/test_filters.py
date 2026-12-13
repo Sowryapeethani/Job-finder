@@ -118,3 +118,35 @@ def test_level_filter(make_job):
     assert check_level(make_job(level=JobLevel.SPECIALIST), prefs) == "level not wanted"
     assert check_level(make_job(level=None), prefs) is None            # unknown: my judgement
     assert check_level(make_job(level=JobLevel.SPECIALIST), strict(levels="any")) is None
+
+
+# ---- strict fields: unknown counts as "no" -------------------------------------------------
+
+def test_strict_field_rejects_unknown(make_job):
+    prefs = strict(strict=["job_type", "level"], job_types=[JobType.INTERNSHIP])
+    assert apply_filters(make_job(job_type=None, level=JobLevel.ENTRY), prefs) == "job type not stated"
+    assert apply_filters(make_job(job_type=JobType.INTERNSHIP, level=None), prefs) == "level not stated"
+    assert apply_filters(make_job(job_type=JobType.INTERNSHIP, level=JobLevel.ENTRY), prefs) is None
+
+
+def test_strict_off_by_default(make_job):
+    assert apply_filters(make_job(job_type=None, level=None), strict()) is None
+
+
+def test_strict_country_and_salary(make_job):
+    prefs = strict(strict=["country", "salary"], countries=["India"], locations="any")
+    assert apply_filters(make_job(location="Remote"), prefs) == "country not stated"
+    stated = make_job(location="Pune, India")
+    assert apply_filters(stated, prefs) == "salary not stated"
+
+
+def test_strict_unknown_field_name_rejected_by_config(tmp_path):
+    import pytest as _pytest
+
+    from scout.config import ConfigError, load_config
+
+    p = tmp_path / "c.yaml"
+    p.write_text("companies: []\npreferences: {locations: any, remote_ok: true, min_salary: any, "
+                 "max_yoe: any, job_types: any, strict: [shoe_size]}\n")
+    with _pytest.raises(ConfigError, match="strict"):
+        load_config(p)

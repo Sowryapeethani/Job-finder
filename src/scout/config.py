@@ -62,6 +62,8 @@ class Preferences(BaseModel):
     # Optional: allowed seniority classes from the job title (entry, mid, specialist).
     # Titles with no clear seniority word are never judged: they are shown for me to decide.
     levels: list[JobLevel] | Literal["any"] = "any"
+    # Optional: fields where a job that does NOT state the value is rejected (default: kept).
+    strict: list[Literal["job_type", "level", "country", "location", "salary", "yoe"]] = []
     company_blocklist: list[str] = []
 
 
