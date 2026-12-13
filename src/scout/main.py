@@ -37,6 +37,7 @@ from scout.profile import Profile, ProfileError, load_profile
 from scout.report import write_report
 from scout.sources.base import SourceError, make_session
 from scout.sources.greenhouse import fetch_greenhouse
+from scout.workcopy import working_copy
 
 log = logging.getLogger(__name__)
 
@@ -268,31 +269,42 @@ def cli(argv: list[str] | None = None) -> int:
     if embedder is None and not args.no_embeddings:
         print("! meaning-based matching is off: install it with  pip install -e \".[ml]\"  "
               "(using keyword score only)")
-    conn = connect(Path(":memory:") if args.dry_run else settings.db_path)
+    if args.dry_run:
+        conn = connect(Path(":memory:"))
+        try:
+            return _run_and_report(conn, args, settings, profile, embedder, now)
+        finally:
+            conn.close()
+    try:
+        # Lock first, then work on a temp copy of the database (see workcopy.py). The connection
+        # is closed before the `with` ends, which is when the copy replaces the real file.
+        with runlock.held(settings.lock_path, now), working_copy(settings.db_path) as work_db:
+            conn = connect(work_db)
+            try:
+                return _run_and_report(conn, args, settings, profile, embedder, now)
+            finally:
+                conn.close()
+    except runlock.RunInProgress as exc:
+        print(exc)
+        return 3
+
+
+def _run_and_report(conn: sqlite3.Connection, args, settings: Settings, profile: Profile,
+                    embedder: Embedder | None, now: datetime) -> int:
+    """Fetch, filter, score, print and save the list. Returns the exit code."""
     if args.rescore and not args.dry_run:
         print(f"Rescoring {reset_for_rescore(conn)} stored jobs")
-    try:
-        if args.dry_run:
-            stats = run_pipeline(settings, profile, now, dry_run=True, conn=conn, embedder=embedder)
-        else:
-            try:
-                with runlock.held(settings.lock_path, now):
-                    stats = run_pipeline(settings, profile, now, conn=conn, embedder=embedder)
-            except runlock.RunInProgress as exc:
-                print(exc)
-                return 3
-        for message in stats.errors:
-            print(f"! {message}")
-        print(f"fetched={stats.fetched} new={stats.new} filtered={stats.filtered} "
-              f"scored={stats.scored} errors={len(stats.errors)}")
-        if stats.fetched == 0 and len(stats.errors) >= len(settings.companies):
-            print("No jobs loaded: check your internet connection")
-            return 1
-        limit = settings.scoring.top_n if args.top is None else args.top
-        jobs = top_jobs(conn, limit, settings.scoring.min_score, settings.preferences, now)
-        _print_jobs(jobs, now)
-        if not args.dry_run:
-            _write_daily_report(jobs, settings, profile, embedder, args.report_dir, now)
-        return 0
-    finally:
-        conn.close()
+    stats = run_pipeline(settings, profile, now, dry_run=args.dry_run, conn=conn, embedder=embedder)
+    for message in stats.errors:
+        print(f"! {message}")
+    print(f"fetched={stats.fetched} new={stats.new} filtered={stats.filtered} "
+          f"scored={stats.scored} errors={len(stats.errors)}")
+    if stats.fetched == 0 and len(stats.errors) >= len(settings.companies):
+        print("No jobs loaded: check your internet connection")
+        return 1
+    limit = settings.scoring.top_n if args.top is None else args.top
+    jobs = top_jobs(conn, limit, settings.scoring.min_score, settings.preferences, now)
+    _print_jobs(jobs, now)
+    if not args.dry_run:
+        _write_daily_report(jobs, settings, profile, embedder, args.report_dir, now)
+    return 0

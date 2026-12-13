@@ -209,3 +209,15 @@ def test_schedule_command_line(tmp_path):
     assert "08:00" in args and "/F" in args
     assert "C:/py/python.exe" in args[args.index("/TR") + 1]
     assert "-m scout run" in args[args.index("/TR") + 1] and "last-run.log" in args[args.index("/TR") + 1]
+
+
+@responses.activate
+def test_run_leaves_only_the_database_next_to_it(tmp_path, fixture_json):
+    responses.get("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
+                  json=fixture_json)
+    code = cli(["run", "--config", str(write_config(tmp_path)),
+                "--profile", str(write_profile(tmp_path)), "--no-embeddings",
+                "--report-dir", str(tmp_path / "out")])
+    assert code == 0
+    assert (tmp_path / "jobs.db").exists() and not list(tmp_path.glob("*.new"))
+    assert len(get_jobs(connect(tmp_path / "jobs.db"), JobStatus.NEW)) > 0
