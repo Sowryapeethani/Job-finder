@@ -1,33 +1,30 @@
-# Typical MINIMUM years of experience implied by words in a job title.
-# Collected once (2026-12-12) from public career-level guides, then stored here so searches never
-# need the internet for this. Where sources gave a range I used the LOW end (so a job is only
-# dropped when its title clearly asks for more than my limit). Rows marked "estimate" had no
-# number in the sources I found. Sources:
+# Seniority class implied by words in a job title: entry, mid or specialist (= senior and above).
+# Built once (2026-12-12) from public career-level guides, then stored here so searches never need
+# the internet for this. Sources:
 #  [1] Indeed: software engineering levels   https://www.indeed.com/hire/c/info/software-engineering-levels
 #  [2] Levels.fyi SWE level framework        https://www.levels.fyi/blog/swe-level-framework.html
 #  [3] MentorCruise: junior to senior guide  https://mentorcruise.com/blog/from-junior-to-senior-a-guide-to-software-engineering-levels-b942b/
 #  [4] DEV: staff/principal/distinguished    https://dev.to/shiftmag/staff-principal-distinguished-engineering-career-levels-explained-c9o
 #  [5] Holloway: job titles and levels       https://holloway.com/s/trh-job-titles-levels-fundamentals-for-software-engineering
-#  [6] Umbrex: Booz Allen titles (VP 15+)    https://umbrex.com/resources/guide-to-consulting-firm-titles/booz-allen-hamilton/
-# Rules: matched case-insensitively; an intern/trainee word always means 0; otherwise the
-# HIGHEST matching row wins. Columns: pattern (regex), min_yoe, basis
-pattern,min_yoe,basis
-"\b(intern(ship)?s?|trainee|apprentice|co-?op)\b",0,"internship"
-"\b(graduate|new grad|entry[- ]level|junior|jr|fresher)\b",0,"[1][3] junior 0-2 years"
-"\b(engineer|developer|analyst|scientist|designer)\s+(I|1)\b",0,"[3][5] level I = junior"
-"\b(engineer|developer|analyst|scientist|designer)\s+(II|2)\b",2,"[3][5] level II = mid, 2-5 years"
-"\b(mid[- ]level|intermediate)\b",2,"[3][5] mid 2-5 years"
-"\b(engineer|developer|analyst|scientist|designer)\s+(III|3)\b",3,"[1][3] level III = senior, 3-5+ years"
-"\b(senior|sr)\b",3,"[1][3][5] senior 3+ to 5+ years (low end)"
-"\b(engineer|developer|analyst|scientist|designer)\s+(IV|4)\b",5,"estimate"
-"\b(tech(nical)? lead|team lead|engineering lead|lead (engineer|developer|scientist|analyst|designer|architect|consultant))\b",5,"[5] lead, 5-7 years (low end)"
-"\barchitect\b",5,"estimate"
-"\b(engineering |product |program |project |technical |data )?manager\b",3,"estimate (mid-level with leadership)"
-"(?<!technical )\bstaff\b(?=.*\b(engineer|scientist|developer|architect|researcher|designer|swe)\b)",5,"[4] staff 5-6 years"
-"\bmember of technical staff\b",3,"my decision 2026-12-13: treated as mid-level"
-"\bprincipal\b",8,"[4] principal 8+ years"
-"\bhead of\b",7,"estimate (director level)"
-"\bdirector\b",7,"[1] director of engineering 7-10 years"
-"\bdistinguished (engineer|scientist)\b",15,"[4] distinguished 15+ years"
-"\b(vice president|vp|svp|evp)\b",15,"[6] VP 15+ years"
-"\b(chief|cto|cio|ceo)\b",15,"estimate"
+#  [6] Umbrex: Booz Allen titles             https://umbrex.com/resources/guide-to-consulting-firm-titles/booz-allen-hamilton/
+# Rules: matched case-insensitively; an intern/trainee word always means entry; otherwise the
+# HIGHEST matching class wins (entry < mid < specialist). Titles that match nothing (for example
+# "Member of Technical Staff") stay unknown and are left for me to judge. Rows marked "estimate"
+# had no clear statement in the sources. Columns: pattern (regex), level, basis
+pattern,level,basis
+"\b(graduate|new grad|entry[- ]level|junior|jr|fresher)\b",entry,"[1][3] junior"
+"\b(engineer|developer|analyst|scientist|designer)\s+(I|1)\b",entry,"[3][5] level I"
+"\b(engineer|developer|analyst|scientist|designer)\s+(II|2)\b",mid,"[3][5] level II"
+"\b(mid[- ]level|intermediate)\b",mid,"[3][5] mid"
+"\b(engineering |product |program |project |technical |data )?manager\b",mid,"estimate"
+"\b(engineer|developer|analyst|scientist|designer)\s+(III|3|IV|4)\b",specialist,"[1][3] level III = senior"
+"\b(senior|sr)\b",specialist,"[1][3][5] senior"
+"\b(tech(nical)? lead|team lead|engineering lead|lead (engineer|developer|scientist|analyst|designer|architect|consultant))\b",specialist,"[5] lead"
+"\barchitect\b",specialist,"estimate"
+"(?<!technical )\bstaff\b(?=.*\b(engineer|scientist|developer|architect|researcher|designer|swe)\b)",specialist,"[4] staff"
+"\bprincipal\b",specialist,"[4] principal"
+"\bhead of\b",specialist,"estimate"
+"\bdirector\b",specialist,"[1] director"
+"\bdistinguished (engineer|scientist)\b",specialist,"[4] distinguished"
+"\b(vice president|vp|svp|evp)\b",specialist,"[6] VP"
+"\b(chief|cto|cio|ceo)\b",specialist,"estimate"

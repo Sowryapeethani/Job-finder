@@ -4,12 +4,13 @@ from scout.filters import (
     check_blocklist,
     check_country,
     check_job_type,
+    check_level,
     check_location,
     check_salary,
     check_yoe,
     to_yearly,
 )
-from scout.models import JobType
+from scout.models import JobLevel, JobType
 
 
 def strict(**over):
@@ -107,3 +108,13 @@ def test_country_accepts_alias_names(make_job):
 def test_country_matches_when_any_listed_country_is_wanted(make_job):
     prefs = strict(countries=["India"])
     assert check_country(make_job(location="Toronto; Bangalore"), prefs) is None
+
+
+# ---- level (entry / mid / specialist) ----------------------------------------------------
+
+def test_level_filter(make_job):
+    prefs = strict(levels=[JobLevel.ENTRY, JobLevel.MID])
+    assert check_level(make_job(level=JobLevel.ENTRY), prefs) is None
+    assert check_level(make_job(level=JobLevel.SPECIALIST), prefs) == "level not wanted"
+    assert check_level(make_job(level=None), prefs) is None            # unknown: my judgement
+    assert check_level(make_job(level=JobLevel.SPECIALIST), strict(levels="any")) is None

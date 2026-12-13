@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     embedding_score REAL,
     matched_skills TEXT NOT NULL DEFAULT '[]',
     job_type TEXT,
+    level TEXT,
     salary_min REAL,
     salary_max REAL,
     salary_currency TEXT,
@@ -52,6 +53,10 @@ _COLUMNS = list(Job.model_fields)
 _DATETIME_FIELDS = {"posted_at", "first_seen", "last_seen"}
 
 
+# Columns added after the first version: older database files get them on connect.
+_MIGRATIONS = [("level", "TEXT")]
+
+
 class UpsertResult(NamedTuple):
     new_ids: list[str]
     seen_ids: list[str]
@@ -65,6 +70,11 @@ def connect(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+    for column, kind in _MIGRATIONS:
+        if column not in existing:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} {kind}")
+    conn.commit()
     return conn
 
 
@@ -76,7 +86,7 @@ def _to_row(job: Job) -> dict:
             value = value.isoformat() if value else None
         elif name == "matched_skills":
             value = json.dumps(value)
-        elif name in ("status", "job_type"):
+        elif name in ("status", "job_type", "level"):
             value = value.value if value is not None else None
         elif name == "remote":
             value = int(value)
@@ -150,11 +160,13 @@ def expire_stale(conn: sqlite3.Connection, now: datetime, days: int) -> int:
 
 
 def reset_for_rescore(conn: sqlite3.Connection) -> int:
-    """Send every new/filtered job back to "unprocessed" so the next run filters and scores
-    them again (use after changing preferences or the profile). Sent/expired jobs are kept."""
+    """Send every new/filtered job back to "unprocessed" (extracted job type, level, salary and
+    years are cleared too and recomputed) so the next run filters and scores them again (use after changing preferences or the profile). Sent/expired jobs are kept."""
     cursor = conn.execute(
         "UPDATE jobs SET status = ?, score = NULL, keyword_score = NULL, embedding_score = NULL, "
-        "filter_reason = NULL, matched_skills = '[]' WHERE status IN (?, ?)",
+        "filter_reason = NULL, matched_skills = '[]', job_type = NULL, level = NULL, "
+        "salary_min = NULL, salary_max = NULL, salary_currency = NULL, salary_period = NULL, "
+        "yoe_min = NULL WHERE status IN (?, ?)",
         (JobStatus.NEW.value, JobStatus.NEW.value, JobStatus.FILTERED.value),
     )
     conn.commit()

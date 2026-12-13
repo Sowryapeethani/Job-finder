@@ -8,7 +8,7 @@ import re
 from typing import NamedTuple
 
 from scout.models import Job, JobType, SalaryPeriod
-from scout.titles import yoe_from_title
+from scout.titles import level_from_title
 
 
 class SalaryInfo(NamedTuple):
@@ -112,8 +112,7 @@ def enrich(job: Job) -> Job:
             updates.update(salary_min=salary.min, salary_max=salary.max,
                            salary_currency=salary.currency, salary_period=salary.period)
     if job.yoe_min is None:
-        # The description's own number wins; otherwise guess from the title ("Senior" = 3+).
-        updates["yoe_min"] = parse_yoe(job.description)
-        if updates["yoe_min"] is None:
-            updates["yoe_min"] = yoe_from_title(job.title)
+        updates["yoe_min"] = parse_yoe(job.description)  # only the description's own number
+    if job.level is None:
+        updates["level"] = level_from_title(job.title)
     return job.model_copy(update=updates)

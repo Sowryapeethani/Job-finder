@@ -67,3 +67,29 @@ def test_expired_job_seen_again_is_revived_and_rescored(tmp_path, make_job):
     revived = get_job(conn, "a")
     assert revived.status is JobStatus.NEW and revived.score is None
     assert result.new_ids == []  # not "new", just processed again
+
+
+def test_old_database_without_level_column_is_upgraded(tmp_path):
+    path = tmp_path / "old.db"
+    conn = connect(path)
+    conn.execute("ALTER TABLE jobs DROP COLUMN level")   # pretend this file was made before `level`
+    conn.commit()
+    conn.close()
+    columns = {row["name"] for row in connect(path).execute("PRAGMA table_info(jobs)")}
+    assert "level" in columns
+
+
+def test_reset_for_rescore_clears_extracted_fields(tmp_path, make_job):
+    from scout.db import reset_for_rescore
+    from scout.models import JobLevel, JobType
+
+    conn = connect(tmp_path / "j.db")
+    upsert_jobs(conn, [make_job(id="a")], datetime(2026, 12, 1, tzinfo=UTC))
+    update_job(conn, get_job(conn, "a").model_copy(update={
+        "status": JobStatus.FILTERED, "yoe_min": 3, "level": JobLevel.SPECIALIST,
+        "job_type": JobType.INTERNSHIP, "salary_min": 5.0, "salary_period": "hour"}))
+    reset_for_rescore(conn)
+    job = get_job(conn, "a")
+    assert job.status is JobStatus.NEW
+    assert (job.yoe_min, job.level, job.job_type, job.salary_min, job.salary_period) == (
+        None, None, None, None, None)   # recomputed from scratch by the next run

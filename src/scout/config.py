@@ -13,9 +13,12 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from scout.models import JobType, SalaryPeriod
+from scout.models import JobLevel, JobType, SalaryPeriod
 
 ANY = "any"
+
+# Optional preference fields: blank or "any" means no restriction.
+OPTIONAL_PREFERENCES = ["countries", "levels"]
 
 # The preference fields that must be filled in (or set to `any`), in the order we report them.
 REQUIRED_PREFERENCES = ["locations", "remote_ok", "min_salary", "max_yoe", "job_types"]
@@ -56,6 +59,9 @@ class Preferences(BaseModel):
     job_types: list[JobType] | Literal["any"]
     # Optional: countries a job must be in, even for remote jobs ("Remote - Japan" is Japan).
     countries: list[str] | Literal["any"] = "any"
+    # Optional: allowed seniority classes from the job title (entry, mid, specialist).
+    # Titles with no clear seniority word are never judged: they are shown for me to decide.
+    levels: list[JobLevel] | Literal["any"] = "any"
     company_blocklist: list[str] = []
 
 
@@ -94,9 +100,10 @@ def load_config(path: Path) -> Settings:
     for name in REQUIRED_PREFERENCES:  # accept Any / ANY / any
         if isinstance(prefs.get(name), str) and prefs[name].strip().casefold() == ANY:
             prefs[name] = ANY
-    # `countries` is optional: blank or "any" (any letter case) both mean no country limit.
-    if _is_blank(prefs.get("countries")) or str(prefs.get("countries")).strip().casefold() == ANY:
-        prefs["countries"] = ANY
+    # Optional fields: blank or "any" (any letter case) both mean no limit.
+    for name in OPTIONAL_PREFERENCES:
+        if _is_blank(prefs.get(name)) or str(prefs.get(name)).strip().casefold() == ANY:
+            prefs[name] = ANY
     unfilled = [name for name in REQUIRED_PREFERENCES if _is_blank(prefs.get(name))]
     if unfilled:
         raise PreferencesNotFilled(unfilled)

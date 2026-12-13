@@ -130,7 +130,8 @@ def _print_jobs(jobs: list[Job]) -> None:
         kind = job.job_type.value if job.job_type else "type not listed"
         print(f"{i:>2}. [{job.score:.2f}] {job.title} - {job.company} "
               f"({job.location or 'location not listed'})")
-        print(f"    {kind} | salary: {_salary_text(job)} | skills: {', '.join(job.matched_skills) or '-'}")
+        level = job.level.value if job.level else "not clear"
+        print(f"    {kind} | level: {level} | salary: {_salary_text(job)} | skills: {', '.join(job.matched_skills) or '-'}")
         print(f"    {job.apply_url}")
 
 

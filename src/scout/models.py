@@ -22,6 +22,14 @@ class JobType(str, Enum):
     CONTRACT = "contract"
 
 
+class JobLevel(str, Enum):
+    """How senior a role looks from its title (decision 0021). Unknown is `None`."""
+
+    ENTRY = "entry"            # intern, graduate, junior, level I
+    MID = "mid"                # level II, mid-level, manager
+    SPECIALIST = "specialist"  # senior, staff, principal, lead, architect, director and above
+
+
 class JobStatus(str, Enum):
     NEW = "new"            # seen, passed the filters, not yet sent in a digest
     FILTERED = "filtered"  # rejected by a preference filter (see `filter_reason`)
@@ -50,6 +58,7 @@ class Job(BaseModel):
     matched_skills: list[str] = Field(default_factory=list)
     # Fields below are None when the posting doesn't say (decision 0012: unknown = not evaluated)
     job_type: JobType | None = None
+    level: JobLevel | None = None
     salary_min: float | None = None
     salary_max: float | None = None
     salary_currency: str | None = None

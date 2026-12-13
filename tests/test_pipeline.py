@@ -67,10 +67,8 @@ def test_dry_run_leaves_db_untouched(tmp_path, settings_factory, sample_profile)
 def test_filtered_jobs_get_reason(tmp_path, settings_factory, sample_profile):
     run_pipeline(settings_factory(tmp_path, max_yoe=0), sample_profile, NOW)
     filtered = get_jobs(connect(tmp_path / "jobs.db"), JobStatus.FILTERED)
-    # "Data Analyst" says 2+ years in its description; "Senior Engineer" has no description,
-    # so its years (3) come from the word "Senior" in the title.
-    assert sorted(j.title for j in filtered) == ["Data Analyst", "Senior Engineer"]
-    assert {j.filter_reason for j in filtered} == {"requires too many years of experience"}
+    assert [j.title for j in filtered] == ["Data Analyst"]   # its description says 2+ years
+    assert filtered[0].filter_reason == "requires too many years of experience"
 
 
 def test_cli_unfilled_preferences_message(tmp_path, capsys):
@@ -138,4 +136,4 @@ def test_rescore_applies_changed_preferences(tmp_path, settings_factory, fake_em
     conn.close()
     run_pipeline(settings_factory(tmp_path, max_yoe=0), PROFILE_WITH_CHUNKS,
                  NOW + timedelta(days=1))
-    assert len(get_jobs(connect(tmp_path / "jobs.db"), JobStatus.FILTERED)) == 2
+    assert len(get_jobs(connect(tmp_path / "jobs.db"), JobStatus.FILTERED)) == 1

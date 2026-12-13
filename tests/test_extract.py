@@ -1,7 +1,7 @@
 import pytest
 
 from scout.extract import SalaryInfo, enrich, parse_job_type, parse_salary, parse_yoe
-from scout.models import JobType
+from scout.models import JobLevel, JobType
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -75,9 +75,10 @@ def test_job_type_ambiguous_description_is_unknown(make_job):
     assert enrich(make_job(title="Data Intern", description="Full-time")).job_type is JobType.INTERNSHIP
 
 
-def test_enrich_years_from_title_only_when_description_silent(make_job):
-    senior = enrich(make_job(title="Senior Software Engineer", description="Build things."))
-    assert senior.yoe_min == 3
+def test_enrich_sets_level_from_title_and_never_guesses_years(make_job):
+    j = enrich(make_job(title="Senior Software Engineer", description="Build things."))
+    assert j.level is JobLevel.SPECIALIST and j.yoe_min is None   # years only from the description
     stated = enrich(make_job(title="Senior Software Engineer", description="1+ years of experience."))
-    assert stated.yoe_min == 1                       # the description's own number wins
-    assert enrich(make_job(title="Software Engineer", description="Build things.")).yoe_min is None
+    assert stated.yoe_min == 1
+    assert enrich(make_job(title="Software Engineer", description="Build.")).level is None
+    assert enrich(make_job(title="X", level=JobLevel.MID)).level is JobLevel.MID  # kept if set

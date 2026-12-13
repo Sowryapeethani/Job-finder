@@ -96,3 +96,12 @@ def test_countries_optional_and_case_insensitive(tmp_path):
     assert load_config(p).preferences.countries == ["India", "USA"]
     p.write_text(base % ", countries: ")
     assert load_config(p).preferences.countries == "any"
+
+
+def test_levels_optional(tmp_path):
+    base = "companies: []\npreferences: {locations: any, remote_ok: true, min_salary: any, max_yoe: any, job_types: any%s}\n"
+    p = tmp_path / "c.yaml"
+    p.write_text(base % "")
+    assert load_config(p).preferences.levels == "any"
+    p.write_text(base % ", levels: [entry, mid]")
+    assert [lv.value for lv in load_config(p).preferences.levels] == ["entry", "mid"]

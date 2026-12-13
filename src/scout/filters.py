@@ -27,6 +27,12 @@ def check_job_type(job: Job, prefs: Preferences) -> str | None:
     return None if job.job_type in prefs.job_types else "job type not wanted"
 
 
+def check_level(job: Job, prefs: Preferences) -> str | None:
+    if prefs.levels == ANY or job.level is None:
+        return None  # unknown seniority is left for me to judge
+    return None if job.level in prefs.levels else "level not wanted"
+
+
 def check_location(job: Job, prefs: Preferences) -> str | None:
     if prefs.locations == ANY or not job.location:
         return None
@@ -68,7 +74,7 @@ def check_salary(job: Job, prefs: Preferences) -> str | None:
 
 def apply_filters(job: Job, prefs: Preferences) -> str | None:
     """First failing reason, or None if the job passes every preference."""
-    for check in (check_blocklist, check_job_type, check_location, check_country,
+    for check in (check_blocklist, check_job_type, check_level, check_location, check_country,
                   check_yoe, check_salary):
         reason = check(job, prefs)
         if reason:
