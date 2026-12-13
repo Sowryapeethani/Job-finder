@@ -49,12 +49,13 @@ The slug is in the board URL, e.g. `https://boards.greenhouse.io/<slug>`. Only `
 | `job_types` | yes | list of `internship`, `full_time`, `part_time`, `contract`, or `any` | `[internship, full_time]` |
 | `countries` | no | list of country names (`India`, `USA`, `UK`...), or `any`. Also applies to remote jobs | `[India]` |
 | `levels` | no | list of `entry`, `mid`, `specialist` (senior and above), or `any`. Judged from the job title; titles with no clear level are kept | `[entry, mid]` |
-| `strict` | no | list of fields a job must state: `job_type`, `level`, `country`, `location`, `salary`, `yoe` | `[job_type]` |
+| `posted_within` | no | `any`, or how recent: `24h`, `3d`, `week`, `2 weeks`, `month`, `3months`, `year` (a number + h/d/w/months). Jobs with no posting date are kept | `week` |
+| `strict` | no | list of fields a job must state: `job_type`, `level`, `country`, `location`, `salary`, `yoe`, `posted` | `[job_type]` |
 | `company_blocklist` | no | list of company names to ignore | `[Acme]` |
 
 ### `scoring`
 `w_keyword` / `w_embedding` (default 0.3 / 0.7): weights of the keyword score and the meaning-based score.
-`min_score` (default 0.0): hide jobs below this score. `top_n` (default 10): how many jobs to show.
+`min_score` (default 0.0): hide jobs below this score. `top_n` (default `all`): how many jobs to list, a number or `all`; the list is always best score first. `--top N` on the command line overrides it.
 
 ### Paths and housekeeping
 `profile_path` (default `data/private/profile.md`), `db_path` (`data/state/jobs.db`),

@@ -7,21 +7,42 @@ Preferences must be filled in on purpose (decision 0015): a blank means "I forgo
 the word `any` means "don't restrict this".
 """
 
+import re
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, field_validator
 
 from scout.models import JobLevel, JobType, SalaryPeriod
 
 ANY = "any"
 
 # Optional preference fields: blank or "any" means no restriction.
-OPTIONAL_PREFERENCES = ["countries", "levels"]
+OPTIONAL_PREFERENCES = ["countries", "levels", "posted_within"]
 
 # The preference fields that must be filled in (or set to `any`), in the order we report them.
 REQUIRED_PREFERENCES = ["locations", "remote_ok", "min_salary", "max_yoe", "job_types"]
+
+
+_WINDOW = re.compile(r"^(\d+)?\s*(h|hr|hrs|hour|hours|d|day|days|w|wk|week|weeks|m|mo|month|months|y|year|years)$")
+_UNIT_HOURS = {"h": 1, "d": 24, "w": 24 * 7, "m": 24 * 30, "y": 24 * 365}
+
+
+def window_to_timedelta(text: str) -> timedelta | None:
+    """'any' -> None; '24h', '3d', 'week', '2 weeks', 'month', '3months', 'year' -> a duration."""
+    value = text.strip().casefold()
+    if value == ANY:
+        return None
+    match = _WINDOW.match(value)
+    if not match:
+        raise ValueError(
+            f"posted_within '{text}' is not understood. Use any, or things like 24h, 3d, week, "
+            "2 weeks, month, 3months, year."
+        )
+    count = int(match.group(1) or 1)
+    return timedelta(hours=count * _UNIT_HOURS[match.group(2)[0]])
 
 
 class ConfigError(Exception):
@@ -62,16 +83,25 @@ class Preferences(BaseModel):
     # Optional: allowed seniority classes from the job title (entry, mid, specialist).
     # Titles with no clear seniority word are never judged: they are shown for me to decide.
     levels: list[JobLevel] | Literal["any"] = "any"
+    # Optional: only jobs posted within this long ago: any, 24h, 3d, week, 2 weeks, month, 3months...
+    posted_within: str = "any"
     # Optional: fields where a job that does NOT state the value is rejected (default: kept).
-    strict: list[Literal["job_type", "level", "country", "location", "salary", "yoe"]] = []
+    strict: list[Literal["job_type", "level", "country", "location", "salary", "yoe",
+                         "posted"]] = []
     company_blocklist: list[str] = []
+
+    @field_validator("posted_within")
+    @classmethod
+    def _check_window(cls, value: str) -> str:
+        window_to_timedelta(value)  # raises a clear message if it is not understood
+        return value.strip().casefold()
 
 
 class Scoring(BaseModel):
     w_keyword: float = 0.3
     w_embedding: float = 0.7
     min_score: float = 0.0
-    top_n: int = 10
+    top_n: int | Literal["all"] = "all"  # how many jobs to list: a number, or all
 
 
 class Settings(BaseModel):

@@ -150,3 +150,30 @@ def test_strict_unknown_field_name_rejected_by_config(tmp_path):
                  "max_yoe: any, job_types: any, strict: [shoe_size]}\n")
     with _pytest.raises(ConfigError, match="strict"):
         load_config(p)
+
+
+# ---- posted within -------------------------------------------------------------------------
+
+from datetime import UTC, datetime, timedelta
+
+from scout.filters import check_posted
+
+NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+
+
+def test_posted_within_window(make_job):
+    prefs = strict(posted_within="week")
+    assert check_posted(make_job(posted_at=NOW - timedelta(days=3)), prefs, NOW) is None
+    assert check_posted(make_job(posted_at=NOW - timedelta(days=8)), prefs, NOW) == "posted too long ago"
+    assert check_posted(make_job(posted_at=None), prefs, NOW) is None          # unknown: not judged
+    assert check_posted(make_job(posted_at=NOW - timedelta(days=400)), strict(posted_within="any"), NOW) is None
+
+
+def test_posted_naive_datetime_counts_as_utc(make_job):
+    old = make_job(posted_at=datetime(2026, 1, 1))
+    assert check_posted(old, strict(posted_within="month"), NOW) == "posted too long ago"
+
+
+def test_strict_posted(make_job):
+    prefs = strict(strict=["posted"])
+    assert apply_filters(make_job(posted_at=None), prefs, NOW) == "posted not stated"

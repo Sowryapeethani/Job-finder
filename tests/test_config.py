@@ -12,7 +12,7 @@ def test_load_config_minimal(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text("companies:\n  - {name: Acme, source: greenhouse, slug: acme}\n" + ALL_ANY)
     s = load_config(p)
-    assert s.companies[0].slug == "acme" and s.scoring.top_n == 10
+    assert s.companies[0].slug == "acme" and s.scoring.top_n == "all"
 
 
 def test_any_means_no_restriction(tmp_path):
@@ -105,3 +105,40 @@ def test_levels_optional(tmp_path):
     assert load_config(p).preferences.levels == "any"
     p.write_text(base % ", levels: [entry, mid]")
     assert [lv.value for lv in load_config(p).preferences.levels] == ["entry", "mid"]
+
+
+# ---- posted_within and top_n ---------------------------------------------------------------
+
+from datetime import timedelta
+
+from scout.config import window_to_timedelta
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("any", None), ("ANY", None), ("24h", timedelta(hours=24)), ("24hrs", timedelta(hours=24)),
+    ("day", timedelta(days=1)), ("3d", timedelta(days=3)), ("week", timedelta(days=7)),
+    ("2 weeks", timedelta(days=14)), ("month", timedelta(days=30)),
+    ("3months", timedelta(days=90)), ("year", timedelta(days=365)),
+])
+def test_window_to_timedelta(text, expected):
+    assert window_to_timedelta(text) == expected
+
+
+def test_window_rejects_nonsense():
+    with pytest.raises(ValueError, match="posted_within"):
+        window_to_timedelta("fortnightish")
+
+
+def test_posted_within_and_top_n_in_config(tmp_path):
+    base = ("companies: []\npreferences: {locations: any, remote_ok: true, min_salary: any, "
+            "max_yoe: any, job_types: any%s}\n%s")
+    p = tmp_path / "c.yaml"
+    p.write_text(base % ("", ""))
+    s = load_config(p)
+    assert s.preferences.posted_within == "any" and s.scoring.top_n == "all"
+    p.write_text(base % (", posted_within: week", "scoring: {top_n: 5}\n"))
+    s = load_config(p)
+    assert s.preferences.posted_within == "week" and s.scoring.top_n == 5
+    p.write_text(base % (", posted_within: whenever", ""))
+    with pytest.raises(ConfigError, match="posted_within"):
+        load_config(p)

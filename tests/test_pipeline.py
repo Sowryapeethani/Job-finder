@@ -159,3 +159,22 @@ def test_cli_eval_sample_needs_embeddings(tmp_path, capsys):
                 "--profile", str(write_profile(tmp_path)), "--dir", str(tmp_path / "ev"),
                 "--no-embeddings"])
     assert code == 2 and "meaning-based" in capsys.readouterr().out
+
+
+# ---- listing all jobs, posted-date at display time ----------------------------------------------
+
+def test_top_jobs_lists_all_by_score_and_drops_old_postings(tmp_path, make_job):
+    from scout.config import Preferences
+    from scout.db import update_job
+
+    conn = connect(tmp_path / "j.db")
+    jobs = [make_job(id=f"j{i}", posted_at=NOW - timedelta(days=d)) for i, d in enumerate([1, 2, 20, 3])]
+    upsert_jobs(conn, jobs, NOW)
+    for i, score in enumerate([0.2, 0.9, 0.5, 0.6]):
+        update_job(conn, get_job(conn, f"j{i}").model_copy(update={"score": score}))
+    prefs = Preferences(locations="any", remote_ok=True, min_salary="any", max_yoe="any",
+                        job_types="any", posted_within="week")
+    shown = top_jobs(conn, "all", 0.0, prefs, NOW)
+    assert [j.id for j in shown] == ["j1", "j3", "j0"]          # by score; the 20-day-old one is gone
+    assert [j.id for j in top_jobs(conn, 2, 0.0, prefs, NOW)] == ["j1", "j3"]
+    assert len(top_jobs(conn, "all", 0.0)) == 4                   # no preferences: nothing dropped

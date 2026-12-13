@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 from scout import eval as scout_eval
 from scout import runlock
-from scout.config import ConfigError, PreferencesNotFilled, Settings, load_config
+from scout.config import ConfigError, Preferences, PreferencesNotFilled, Settings, load_config
 from scout.db import (
     connect,
     expire_stale,
@@ -28,7 +28,7 @@ from scout.db import (
 )
 from scout.embeddings import Embedder, load_local_embedder
 from scout.extract import enrich
-from scout.filters import apply_filters
+from scout.filters import apply_filters, check_posted
 from scout.matching import ProfileIndex, hybrid_score, job_text, keyword_score
 from scout.models import Job, JobStatus
 from scout.profile import Profile, ProfileError, load_profile
@@ -82,7 +82,7 @@ def run_pipeline(settings: Settings, profile: Profile, now: datetime,
         if job.score is not None and not (embedder and job.embedding_score is None):
             continue
         job = enrich(job)
-        reason = apply_filters(job, settings.preferences)
+        reason = apply_filters(job, settings.preferences, now)
         if reason:
             update_job(conn, job.model_copy(update={"status": JobStatus.FILTERED,
                                                     "filter_reason": reason}))
@@ -110,10 +110,15 @@ def run_pipeline(settings: Settings, profile: Profile, now: datetime,
     return RunStats(fetched, new, filtered, scored, errors)
 
 
-def top_jobs(conn: sqlite3.Connection, n: int, min_score: float) -> list[Job]:
+def top_jobs(conn: sqlite3.Connection, n: int | str, min_score: float,
+              prefs: Preferences | None = None, now: datetime | None = None) -> list[Job]:
+    """Jobs to show, best score first. `n` is a number or "all". The posted-date limit is
+    checked again here because a job that was recent when stored may be old by now."""
     jobs = [j for j in get_jobs(conn, JobStatus.NEW) if j.score is not None and j.score >= min_score]
+    if prefs is not None:
+        jobs = [j for j in jobs if check_posted(j, prefs, now) is None]
     jobs.sort(key=lambda j: (j.score, j.first_seen), reverse=True)
-    return jobs[:n]
+    return jobs if n == "all" else jobs[:n]
 
 
 def _salary_text(job: Job) -> str:
@@ -123,17 +128,25 @@ def _salary_text(job: Job) -> str:
             f"/{job.salary_period}")
 
 
-def _print_jobs(jobs: list[Job]) -> None:
+def _posted_text(job: Job, now: datetime) -> str:
+    if job.posted_at is None:
+        return "posted: date not listed"
+    posted = job.posted_at if job.posted_at.tzinfo else job.posted_at.replace(tzinfo=UTC)
+    days = (now - posted).days
+    return "posted: today" if days <= 0 else f"posted: {days}d ago"
+
+
+def _print_jobs(jobs: list[Job], now: datetime) -> None:
     if not jobs:
         print("\nNo matching jobs to show.")
         return
-    print(f"\nTop {len(jobs)} jobs:")
+    print(f"\n{len(jobs)} jobs, best match first:")
     for i, job in enumerate(jobs, start=1):
         kind = job.job_type.value if job.job_type else "type not listed"
         print(f"{i:>2}. [{job.score:.2f}] {job.title} - {job.company} "
               f"({job.location or 'location not listed'})")
         level = job.level.value if job.level else "not clear"
-        print(f"    {kind} | level: {level} | salary: {_salary_text(job)} | skills: {', '.join(job.matched_skills) or '-'}")
+        print(f"    {kind} | level: {level} | {_posted_text(job, now)} | salary: {_salary_text(job)} | skills: {', '.join(job.matched_skills) or '-'}")
         print(f"    {job.apply_url}")
 
 
@@ -204,6 +217,8 @@ def cli(argv: list[str] | None = None) -> int:
     run.add_argument("--dry-run", action="store_true", help="don't touch the real database")
     run.add_argument("--rescore", action="store_true",
                      help="filter and score all stored jobs again (after changing preferences/profile)")
+    run.add_argument("--top", type=lambda v: v if v == "all" else int(v),
+                     help="how many jobs to list: a number or all (default: from config)")
     run.add_argument("--no-embeddings", action="store_true",
                      help="keyword score only (skips the meaning-based model)")
     run.add_argument("-v", "--verbose", action="store_true")
@@ -246,7 +261,8 @@ def cli(argv: list[str] | None = None) -> int:
         if stats.fetched == 0 and len(stats.errors) >= len(settings.companies):
             print("No jobs loaded: check your internet connection")
             return 1
-        _print_jobs(top_jobs(conn, settings.scoring.top_n, settings.scoring.min_score))
+        limit = settings.scoring.top_n if args.top is None else args.top
+        _print_jobs(top_jobs(conn, limit, settings.scoring.min_score, settings.preferences, now), now)
         return 0
     finally:
         conn.close()

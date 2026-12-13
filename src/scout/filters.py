@@ -5,7 +5,9 @@ doesn't mention is never held against it. Only a field that IS mentioned and cle
 preference rejects the job. Each `check_*` returns None if the job passes, or a short reason.
 """
 
-from scout.config import ANY, Preferences
+from datetime import UTC, datetime
+
+from scout.config import ANY, Preferences, window_to_timedelta
 from scout.countries import canonical_country, detect_countries
 from scout.models import Job, SalaryPeriod
 
@@ -55,6 +57,14 @@ def check_country(job: Job, prefs: Preferences) -> str | None:
     return None if found & wanted else "country not wanted"
 
 
+def check_posted(job: Job, prefs: Preferences, now: datetime | None = None) -> str | None:
+    window = window_to_timedelta(prefs.posted_within)
+    if window is None or job.posted_at is None:
+        return None  # no limit, or the posting has no date: not judged
+    posted = job.posted_at if job.posted_at.tzinfo else job.posted_at.replace(tzinfo=UTC)
+    return "posted too long ago" if (now or datetime.now(UTC)) - posted > window else None
+
+
 def check_yoe(job: Job, prefs: Preferences) -> str | None:
     if prefs.max_yoe == ANY or job.yoe_min is None:
         return None
@@ -81,6 +91,7 @@ def _unknown_fields(job: Job) -> dict[str, bool]:
         "location": not job.location,
         "salary": job.salary_max is None,
         "yoe": job.yoe_min is None,
+        "posted": job.posted_at is None,
     }
 
 
@@ -93,11 +104,12 @@ def check_strict(job: Job, prefs: Preferences) -> str | None:
     return None
 
 
-def apply_filters(job: Job, prefs: Preferences) -> str | None:
+def apply_filters(job: Job, prefs: Preferences, now: datetime | None = None) -> str | None:
     """First failing reason, or None if the job passes every preference."""
-    for check in (check_blocklist, check_job_type, check_level, check_location, check_country,
-                  check_yoe, check_salary, check_strict):
+    checks = (check_blocklist, check_job_type, check_level, check_location, check_country,
+              check_yoe, check_salary, check_strict)
+    for check in checks:
         reason = check(job, prefs)
         if reason:
             return reason
-    return None
+    return check_posted(job, prefs, now)
