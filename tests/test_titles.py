@@ -19,6 +19,9 @@ from scout.titles import yoe_from_title
     ("VP of Engineering", 15),
     ("Senior Staff Engineer", 5),            # highest matching row wins
     ("Senior Manager Intern", 0),            # an intern word always means 0
+    ("Member of Technical Staff - FlashArray", 3),
+    ("Member of Technical Staff, Software Engineer", 3),   # not "Staff Engineer" (5)
+    ("Senior Member of Technical Staff", 3),
     ("Software Engineer", None),
     ("Staff Accountant", None),              # "staff" without an engineering word is not seniority
     ("Lead Generation Specialist", None),    # plain "lead" is not seniority
