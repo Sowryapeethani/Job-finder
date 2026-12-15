@@ -15,4 +15,11 @@ jobs:
           cache: pip
       - run: pip install -e ".[dev]"
       - run: ruff check .
-      - run: pytest -v
+      - name: Tests
+        run: |
+          set +e
+          pytest -v -ra --tb=short 2>&1 | tee pytest.log
+          code=${PIPESTATUS[0]}
+          # Show each failing test as an annotation, so the cause is readable without the full log
+          grep -E "^(FAILED|ERROR)" pytest.log | head -30 | while read -r line; do echo "::error::$line"; done
+          exit $code
