@@ -11,6 +11,7 @@ _SETTINGS_SCRIPT = (
     "$t.Settings.StartWhenAvailable = $true; "
     "$t.Settings.DisallowStartIfOnBatteries = $false; "
     "$t.Settings.StopIfGoingOnBatteries = $false; "
+    "$t.Settings.RunOnlyIfNetworkAvailable = $true; "  # wait for internet after wake-up
     f"Set-ScheduledTask -TaskName {TASK_NAME} -Settings $t.Settings | Out-Null"
 )
 
